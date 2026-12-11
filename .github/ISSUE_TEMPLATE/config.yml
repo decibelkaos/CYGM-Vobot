@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Install and setup guide
+    url: https://github.com/decibelkaos/CYGM-Vobot#install
+    about: Most questions are answered in the install, setup and troubleshooting sections.
+  - name: CYGM, the full ESP32 display
+    url: https://github.com/decibelkaos/CYGM
+    about: Issues with the CYGM firmware itself belong there.

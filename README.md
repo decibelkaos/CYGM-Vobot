@@ -1,81 +1,230 @@
-# CYGM Vobot
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="CYGM Vobot: your CGM readings on the Vobot Mini Dock" width="100%">
+</p>
 
-Your CGM readings on a [Vobot Mini Dock](https://dock.myvobot.com/).
+<p align="center">
+  <a href="https://github.com/decibelkaos/CYGM-Vobot/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/decibelkaos/CYGM-Vobot?color=22c55e&label=release"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-22c55e"></a>
+  <a href="https://dock.myvobot.com/"><img alt="Vobot Mini Dock" src="https://img.shields.io/badge/device-Vobot%20Mini%20Dock-1c1f24"></a>
+  <img alt="MicroPython and LVGL" src="https://img.shields.io/badge/MicroPython-LVGL%209-1c1f24">
+  <a href="https://cygm.me"><img alt="Part of CYGM" src="https://img.shields.io/badge/part%20of-CYGM-22c55e"></a>
+</p>
 
-CYGM Vobot is a fork of [CYGM](https://github.com/decibelkaos/CYGM), the
-open-source DIY glucose display ([cygm.me](https://cygm.me)), rebuilt as a
-Mini Dock app. It shows the readings your CGM system shares through
-**Dexcom Share**, **LibreLinkUp** or **Nightscout** on the dock's screen,
-with a trend arrow, a chart and bedside alerts. You don't need any extra
-hardware, a CYGM account or a subscription.
+<p align="center">
+  <a href="https://decibelkaos.github.io/CYGM-Vobot/"><b>Project page</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="#set-up">Set up</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="#safety">Safety</a> ·
+  <a href="https://github.com/decibelkaos/CYGM-Vobot/issues">Report a problem</a>
+</p>
 
-CYGM Vobot is a **secondary display**. It reads what your CGM system publishes
-to its cloud, so keep using your official app or receiver and keep its alerts
-on.
+---
+
+CYGM Vobot puts your glucose on the [Vobot Mini Dock](https://dock.myvobot.com/).
+It is the Mini Dock edition of [CYGM](https://github.com/decibelkaos/CYGM),
+the open-source DIY glucose display ([cygm.me](https://cygm.me)). It reads what
+your CGM system already shares through **Dexcom Share**, **LibreLinkUp** or
+**Nightscout**, and shows it on the dock with a trend arrow, a chart and
+bedside alerts. You don't need extra hardware, a CYGM account or a
+subscription.
+
+> [!IMPORTANT]
+> CYGM Vobot is a **secondary display**. Keep using your official CGM app or
+> receiver, and keep its alerts on. See [Safety](#safety).
+
+## Contents
+
+- [What it looks like](#what-it-looks-like)
+- [Features](#features)
+- [What you need](#what-you-need)
+- [Install](#install)
+- [Set up](#set-up)
+- [Using it](#using-it)
+- [Alerts](#alerts)
+- [Updating and removing](#updating-and-removing)
+- [Troubleshooting](#troubleshooting)
+- [Privacy](#privacy)
+- [Safety](#safety)
+- [Development](#development)
+- [Credits](#credits) and [License](#license)
+
+## What it looks like
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/assets/screen-home.svg" width="340" alt="Home screen: 112 mg/dL in green, a rising arrow, +4 mg/dL, 2 min ago"><br><sub><b>Home.</b> The value in its range color, the trend arrow, the change since the last reading and its age.</sub></td>
+    <td align="center"><img src="docs/assets/screen-chart.svg" width="340" alt="Chart screen: three hours of readings over a green target band, with low, in range, high and average below"><br><sub><b>Chart.</b> 3, 6 or 12 hours over your target band, with time in each range.</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/screen-alert.svg" width="340" alt="Urgent low alert: red screen, 52, press to acknowledge"><br><sub><b>Alert.</b> Buzzer, ambient light and a full-screen color you can read across the room.</sub></td>
+    <td align="center"><img src="docs/assets/screen-night.svg" width="340" alt="Night face: a dim green 112 on black"><br><sub><b>Night.</b> In nightstand mode, one dim number in its range color.</sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>Drawings of the dock's 320 × 240 screen, made from the app's own layout and colors.</sub></p>
 
 ## Features
 
-- **Three data sources.** Dexcom Share (US, outside US, Japan), LibreLinkUp
+- **Three data sources.** Dexcom Share (US, outside US and Japan), LibreLinkUp
   (every region, found automatically) and Nightscout.
-- **Home screen.** A large value colored by range, signed delta, trend arrow,
-  minutes since the reading and the time. Readings older than 10 minutes gray
-  out and are struck through. After 15 minutes the value is replaced with
-  `---`, so an old number is never shown as current.
+- **A home screen you can trust at a glance.** The value is colored by range:
+  green in range, yellow low or high, red urgent. Readings older than 10
+  minutes turn gray and are struck through, and after 15 minutes the value is
+  replaced with `---`, so an old number is never shown as current.
 - **Chart.** Turn the knob to switch between 3, 6 and 12 hours. Below the chart
   are the Low, In range and High shares and the average. In range means
   between *your* low and high settings; it is not clinical Time in Range.
-- **Alerts.** Urgent low, low, high, urgent high and no data, sounded on the
-  buzzer and flashed on the ambient light.
-  - Urgent low (55 mg/dL) is always on and can't be snoozed. Acknowledging it
-    silences that one reading only.
-  - The other alerts snooze for 30 minutes, and a worse alert still sounds
-    during a snooze.
-- **Night face.** In nightstand mode the screen shows one dim, colored number.
+- **Bedside alerts.** Urgent low, low, high, urgent high and no data, on the
+  buzzer and the ambient light. Details under [Alerts](#alerts).
+- **Night face.** In the dock's nightstand mode the screen shows one dim,
+  colored number.
 - **LED clock.** Optionally, the glucose value replaces the time on the dock's
   LED clock.
-- **Units.** mg/dL or mmol/L, and a 12- or 24-hour clock following the dock's
+- **Units.** mg/dL or mmol/L. The clock follows the dock's 12- or 24-hour
   setting.
+- **Private by design.** No CYGM account and no CYGM cloud. Your sign-in stays
+  on the dock. See [Privacy](#privacy).
+
+## What you need
+
+- A **Vobot Mini Dock** on Wi-Fi, running firmware 1.1.0 or later. CYGM Vobot
+  is tested on 1.2.5.
+- One of these, already working on your phone:
+  - **Dexcom Share**: the Dexcom app with **Share** turned on. You'll sign in
+    with the account of the person wearing the sensor (the sharer).
+  - **LibreLinkUp**: a LibreLinkUp *follower* account that has accepted the
+    share invitation from the Libre app.
+  - **Nightscout**: your site's address, and a token with read access if the
+    site is locked.
+- For installing by hand: a computer and a USB-C **data** cable. Some cables
+  only carry power, and the dock won't show up with those.
 
 ## Install
 
-CYGM Vobot is not in the Vobot App Gallery yet. Until it is, install it by
-hand:
+CYGM Vobot is not in the Vobot App Gallery yet. Once it is, you'll install it
+from the gallery like any other app. Until then, install it by hand. It takes
+about five minutes.
 
-1. On the dock, turn on **Settings → Miscellaneous → Experimental Features →
-   Developer Mode**, then unplug the dock and plug it back in.
-2. Connect the dock to your computer with a USB-C data cable.
-3. Copy the `CYGM_Vobot` folder into `/apps` on the dock. You can use
-   [Thonny](https://thonny.org/) (**View → Files**, then right-click the folder
-   and choose **Upload to /apps**), following Vobot's
-   [developer guide](https://dock.myvobot.com/developer/getting_started/), or
-   use `tools/upload.py` from this repo.
-4. Unplug the dock and plug it back in.
+### 1. Download the app
 
-On firmware 1.2.5, a soft reboot (Ctrl+D) after uploading can leave the
-screen blank. Power-cycling the dock, or running `tools/reset.py`, always
-brings it back.
+Download this repository as a ZIP (**Code → Download ZIP**) and unzip it, or
+clone it:
+
+```sh
+git clone https://github.com/decibelkaos/CYGM-Vobot.git
+```
+
+The app is the `CYGM_Vobot` folder inside.
+
+### 2. Turn on Developer Mode
+
+On the dock, open **Settings → Miscellaneous → Experimental Features** and
+turn on **Developer Mode**. Then **unplug the dock and plug it back in**.
+Developer Mode only takes effect after a full power-off.
+
+### 3. Copy the app to the dock
+
+Connect the dock to your computer with the USB-C data cable, then use either
+Thonny or the command line.
+
+<details open>
+<summary><b>Option A: Thonny (no command line)</b></summary>
+
+1. Install [Thonny](https://thonny.org/).
+2. In Thonny, open **Run → Configure interpreter**, choose
+   **MicroPython (ESP32)**, and pick the dock's USB serial port. Click **OK**.
+3. Click **Stop** in the toolbar. The Shell should show a `>>>` prompt.
+4. Open **View → Files**. In the top pane, browse to the folder you unzipped.
+5. In the bottom pane (the dock), open the `apps` folder. If there isn't one,
+   right-click, choose **New directory** and name it `apps`.
+6. In the top pane, right-click the `CYGM_Vobot` folder and choose
+   **Upload to /apps**.
+7. When the upload finishes, close Thonny, then unplug the dock and plug it
+   back in.
+
+Vobot's [developer guide](https://dock.myvobot.com/developer/getting_started/)
+walks through the same steps with screenshots.
+
+</details>
+
+<details>
+<summary><b>Option B: command line (Linux, macOS, Windows)</b></summary>
+
+You need Python 3 and `pyserial`:
+
+```sh
+python3 -m pip install pyserial
+```
+
+Tell the tools which port the dock is on. On Linux it is usually
+`/dev/ttyACM0`, on macOS `/dev/cu.usbmodem…`, and on Windows a `COM` port:
+
+```sh
+export VOBOT_PORT=/dev/ttyACM0          # Linux
+export VOBOT_PORT=/dev/cu.usbmodem1101  # macOS; list them with ls /dev/cu.usbmodem*
+set VOBOT_PORT=COM5                     # Windows (cmd); see Device Manager → Ports
+```
+
+Then copy the app and restart the dock:
+
+```sh
+python3 tools/upload.py CYGM_Vobot
+python3 tools/reset.py
+```
+
+`upload.py` checks the size of every file after copying it. `reset.py`
+restarts the dock and prints its boot messages, so you can see CYGM_Vobot
+load.
+
+</details>
+
+> [!NOTE]
+> On firmware 1.2.5, a soft reboot (Ctrl+D in a REPL) after uploading can leave
+> the screen blank. Unplugging the dock and plugging it back in, or running
+> `tools/reset.py`, always brings it back.
 
 ## Set up
 
 1. On the dock, open **Home → Settings → Application Settings**.
-2. In a browser on the same network, open the dock's IP address and pick
+2. On a phone or computer on the **same Wi-Fi**, open the dock's IP address in
+   a browser (your router's list of connected devices shows it), and choose
    **CYGM_Vobot**.
-3. Choose your data source and sign in:
-   - **Dexcom Share**: the account of the person wearing the sensor (the
-     sharer), with Share turned on in the Dexcom app, and your region.
-   - **LibreLinkUp**: the email and password of a follower account that has
-     accepted the share invitation. Accept any pending terms in the
-     LibreLinkUp app first.
-   - **Nightscout**: your site's address, and a token with read access if the
-     site is locked.
-4. Set the units, your low, high and urgent-high levels (entered in mg/dL), the
-   alert volume, and whether to show glucose on the LED clock.
-5. Save, then open CYGM_Vobot. The first reading appears within a few
-   seconds, and new ones are checked for about every 90 seconds. How often a
-   new reading appears depends on your CGM: every five minutes for Dexcom,
-   and as often as every minute for Libre 3.
+3. Pick your **Data source** and fill in its fields. You only need the fields
+   for the source you chose.
+
+   | Source | Fields |
+   |---|---|
+   | Dexcom Share | **Dexcom username** and **Dexcom password** of the sharer's account, and **Dexcom region**: United States, Outside US or Japan. |
+   | LibreLinkUp | **LibreLinkUp email** and **LibreLinkUp password** of the follower account. Leave **LibreLinkUp region** on Automatic unless sign-in fails. |
+   | Nightscout | **Nightscout URL**, such as `https://your-site.example`, and a **Nightscout API token** if your site needs one. |
+
+4. Choose your preferences:
+
+   | Setting | Default | What it does |
+   |---|---|---|
+   | Units | mg/dL | How values are shown. |
+   | Low (mg/dL) | 80 | At or below this is yellow and sounds the low alert. Allowed: 56 to 150. |
+   | High (mg/dL) | 180 | At or above this is yellow and sounds the high alert. |
+   | Urgent high (mg/dL) | 250 | At or above this is red and sounds the urgent-high alert. |
+   | Alerts | On | Low, high, urgent-high and no-data alerts. Urgent low can't be turned off. |
+   | Alert volume | 75% | Buzzer loudness. |
+   | Show glucose on the LED clock | Off | Puts the value on the dock's LED clock instead of the time. |
+
+   Levels are always entered in mg/dL, even when you display mmol/L.
+   Urgent low is fixed at 55 mg/dL (3.1 mmol/L).
+
+5. **Save**, then open **CYGM_Vobot** on the dock. The first reading appears
+   within a few seconds. If the app was already open, it picks up the new
+   settings within about 90 seconds.
+
+The app checks for new readings about every 90 seconds. How often a new one
+appears depends on your CGM: every five minutes for Dexcom, and as often as
+every minute for Libre 3.
 
 ## Using it
+
+The dock has a knob (turn and press) and an ESC button.
 
 | On | Turn the knob | Press the knob | ESC |
 |---|---|---|---|
@@ -83,12 +232,67 @@ brings it back.
 | Chart | 3 h / 6 h / 12 h | Back to home | Back to home |
 | Alert | | Acknowledge or snooze | |
 
+CYGM Vobot takes part in the dock's app carousel, so it shows up when the dock
+rotates between apps.
+
+## Alerts
+
+| Alert | When | Can be turned off | Press the knob to |
+|---|---|---|---|
+| **Urgent low** | At or below 55 mg/dL | No | Acknowledge this reading. The next reading at urgent low alerts again. |
+| **Urgent high** | At or above your urgent-high level | Yes, with Alerts | Snooze 30 minutes |
+| **Low** | At or below your low level | Yes, with Alerts | Snooze 30 minutes |
+| **High** | At or above your high level | Yes, with Alerts | Snooze 30 minutes |
+| **No data** | No new reading for 20 minutes | Yes, with Alerts | Snooze 30 minutes |
+
+- A worse alert still sounds during a snooze. A snoozed low, for example,
+  still alerts if you drop to urgent low.
+- Every alert except urgent low stops beeping after three minutes. The light
+  keeps flashing until you press the knob or the alert clears.
+- Urgent low keeps beeping until you acknowledge it or the reading rises. It
+  starts at 60% volume, or your alert volume if that's higher, and gets louder
+  each time it repeats.
+
+## Updating and removing
+
+**Update:** download the new version and repeat
+[step 3](#3-copy-the-app-to-the-dock). Your settings are kept, because the dock
+stores them outside the app folder.
+
+**Remove:** in Thonny's **View → Files**, right-click `/apps/CYGM_Vobot` on
+the dock and choose **Delete**, then unplug the dock and plug it back in.
+
+## Troubleshooting
+
+| You see | What to do |
+|---|---|
+| **Set up CYGM_Vobot** | No source is set up yet. Follow [Set up](#set-up). |
+| **Dexcom sign-in failed** | Use the *sharer's* Dexcom account, not a follower's. Check the region (outside the US, pick *Outside US*) and make sure Share is on in the Dexcom app. |
+| **LibreLinkUp sign-in failed** | Use the *follower* account. Check that it has accepted the invitation, and try signing in to the LibreLinkUp phone app with the same details. |
+| **Accept the terms in the LibreLinkUp app** | Open the LibreLinkUp phone app with the follower account and accept the new terms. CYGM Vobot tries again on its own. |
+| **No recent readings from …** | Sign-in worked, but the service has no new readings. Check that your phone app is uploading. |
+| **Connection problem, retrying** | The service couldn't be reached. The app retries on its own, waiting longer between tries. |
+| **No network** | Connect the dock to Wi-Fi. If it was already showing readings, the last one stays up with its age. |
+| **Waiting for the clock** | The dock hasn't set its clock from the internet yet, and readings can't be dated without it. This clears once the dock is online. |
+| The value is gray and struck through, or `---` | The newest reading is more than 10 (gray) or 15 (`---`) minutes old. See *No recent readings* above. |
+| CYGM_Vobot isn't on the dock after copying | Check that the folder is `/apps/CYGM_Vobot` exactly, with `__init__.py` directly inside it, then unplug the dock and plug it back in. |
+| The screen stays blank after a reboot from Thonny | Unplug the dock and plug it back in. |
+| The dock doesn't show up on the computer | Try another USB-C cable (it must carry data). Check that Developer Mode is on and that you power-cycled the dock after turning it on. |
+
+After a failed sign-in the app waits five minutes before trying again, so it
+doesn't lock your account. Changing the sign-in details makes it try again
+within about 90 seconds.
+
+Still stuck? [Open an issue](https://github.com/decibelkaos/CYGM-Vobot/issues/new/choose)
+with your data source, region and dock firmware version. **Never post your
+password.**
+
 ## Privacy
 
 There is no CYGM account and no CYGM cloud. Your sign-in details are saved on
 the dock by its settings system. They are sent only to the service you chose,
-when CYGM Vobot signs in to it. Readings go from that service straight to your
-dock.
+when CYGM Vobot signs in to it. Readings go from that service straight to
+your dock.
 
 The app contacts these hosts:
 
@@ -107,41 +311,53 @@ The app contacts these hosts:
 CYGM Vobot is an experimental, open-source secondary display. It is not
 FDA-cleared or approved, and it has not been clinically validated. It depends
 on your phone, your CGM service, your Wi-Fi and the dock all working, so
-readings can be late or missing. Keep your official CGM app or receiver and its
-alerts on. Never use CYGM Vobot as the only basis for a treatment decision.
-Always confirm on your official CGM system before dosing or treating.
+readings can be late or missing. Keep your official CGM app or receiver and
+its alerts on. Never use CYGM Vobot as the only basis for a treatment
+decision. Always confirm on your official CGM system before dosing or
+treating.
 
 ## Development
 
 ```
-CYGM_Vobot/          the app, exactly as it goes on the dock
-  __init__.py        lifecycle, settings form, polling, heartbeat
-  cgm.py             Dexcom Share, LibreLinkUp and Nightscout clients, history
-  alerts.py          alert rules, buzzer, ambient light, LED clock
-  ui.py              screens
-  manifest.yml       App Gallery manifest
-tests/               host tests (CPython, device modules stubbed)
-tools/               USB helpers for working on a real dock
+CYGM_Vobot/           the app, exactly as it goes on the dock
+  __init__.py         lifecycle, settings form, polling, heartbeat
+  cgm.py              Dexcom Share, LibreLinkUp and Nightscout clients, history
+  alerts.py           alert rules, buzzer, ambient light, LED clock
+  ui.py               screens
+  manifest.yml        App Gallery manifest
+  resources/icon.png  app icon
+tests/                host tests (CPython, device modules stubbed)
+tools/                USB helpers for working on a real dock
+docs/                 project page and README images
 ```
 
-Run the tests with `python3 tests/test_cygm_vobot.py`.
+Run the tests on your computer, no dock needed:
 
-The tools in `tools/` need `pyserial`. They talk to the dock's REPL over USB.
-Set `VOBOT_PORT` if the dock isn't on `/dev/ttyACM0`:
-
-```
-export VOBOT_PORT=/dev/ttyACM0
-python3 tools/upload.py CYGM_Vobot   # copy the app to /apps
-python3 tools/reset.py               # restart the dock, show boot messages
-python3 tools/logcap.py 300 dock.log # save the serial log
+```sh
+python3 tests/test_cygm_vobot.py
 ```
 
-To make a `.vbt` package for the App Gallery, run Vobot's packaging tool
-from the [publishing guide](https://dock.myvobot.com/developer/guides/publishing-guide/)
+The tools in `tools/` talk to the dock's REPL over USB. They need `pyserial`
+and `VOBOT_PORT`, as in [Install, option B](#3-copy-the-app-to-the-dock).
+
+```sh
+python3 tools/upload.py CYGM_Vobot     # copy the app to /apps
+python3 tools/reset.py                 # restart the dock, show boot messages
+python3 tools/logcap.py 300 dock.log   # save five minutes of serial log
+python3 tools/repl.py "import os; print(os.listdir('/apps'))"
+```
+
+`repl.py` stops the dock's app loop, so run `reset.py` after it. Network
+calls only work inside the running app, not from the REPL.
+
+**Packaging.** The App Gallery takes a `.vbt` package. Build one by running
+Vobot's packaging tool from the
+[publishing guide](https://dock.myvobot.com/developer/guides/publishing-guide/)
 on the `CYGM_Vobot` folder. Ready-made packages are attached to each
 [release](https://github.com/decibelkaos/CYGM-Vobot/releases).
 
-Tested on a Mini Dock running firmware 1.2.5, with Dexcom Share.
+Bug reports and pull requests are welcome. Keep changes small, run the tests,
+and say which dock firmware and data source you tested on.
 
 ## Credits
 
@@ -157,4 +373,4 @@ endorsed by them, or by Vobot.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 Carl Brothers

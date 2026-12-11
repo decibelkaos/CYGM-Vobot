@@ -1,0 +1,42 @@
+name: Something isn't working
+description: Readings, alerts, sign-in or install problems
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never paste a password, token or email address here.**
+        If readings matter right now, use your official CGM app; CYGM Vobot is a secondary display.
+  - type: dropdown
+    id: source
+    attributes:
+      label: Data source
+      options: [Dexcom Share, LibreLinkUp, Nightscout]
+    validations:
+      required: true
+  - type: input
+    id: region
+    attributes:
+      label: Region
+      placeholder: e.g. United States, Outside US, EU, Automatic
+  - type: input
+    id: versions
+    attributes:
+      label: Dock firmware and app version
+      description: The firmware version is in the dock's settings; the app version is in manifest.yml or the release you downloaded.
+      placeholder: e.g. firmware 1.2.5, CYGM Vobot 1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, what you saw, and any message on the screen.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Serial log (optional)
+      description: From Thonny's Shell or `python3 tools/logcap.py 300 dock.log`. Remove anything personal first.
+      render: text
