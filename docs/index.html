@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CYGM Vobot · Your CGM readings on the Vobot Mini Dock</title>
-<meta name="description" content="CYGM Vobot shows your Dexcom Share, LibreLinkUp or Nightscout readings on the Vobot Mini Dock, with a trend arrow, a chart and bedside alerts. Free and open source.">
+<meta name="description" content="CYGM Vobot, a fork of CYGM, shows your Dexcom Share, LibreLinkUp or Nightscout readings on the Vobot Mini Dock, with a trend arrow, a chart and bedside alerts. Free and open source.">
 <meta property="og:title" content="CYGM Vobot">
-<meta property="og:description" content="Your CGM readings on the Vobot Mini Dock. Free and open source.">
+<meta property="og:description" content="A fork of CYGM: your CGM readings on the Vobot Mini Dock. Free and open source.">
 <meta property="og:image" content="https://decibelkaos.github.io/CYGM-Vobot/assets/banner.png">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <style>
@@ -110,6 +110,7 @@
       <a class="opt" href="#screens">Screens</a>
       <a class="opt" href="#features">Features</a>
       <a href="#install">Install</a>
+      <a class="opt" href="#cygm">CYGM</a>
       <a href="https://github.com/decibelkaos/CYGM-Vobot">GitHub</a>
     </div>
   </div>
@@ -118,9 +119,10 @@
 <header class="hero">
   <div class="wrap">
     <div>
-      <span class="eyebrow">Free &amp; open source</span>
+      <a class="eyebrow" href="https://github.com/decibelkaos/CYGM">A fork of CYGM · free &amp; open source</a>
       <h1>Your CGM readings on the Vobot Mini Dock.</h1>
-      <p class="lede">CYGM Vobot shows what your CGM already shares through Dexcom Share,
+      <p class="lede">CYGM Vobot is a fork of <a href="https://github.com/decibelkaos/CYGM">CYGM</a>, the open-source
+        glucose display, rebuilt as an app for the Vobot Mini Dock. It shows what your CGM already shares through Dexcom Share,
         LibreLinkUp or Nightscout, with a trend arrow, a chart and bedside alerts.
         No extra hardware, no account, no subscription.</p>
       <div class="cta">
@@ -194,6 +196,24 @@
   </div>
 </section>
 
+<section id="cygm">
+  <div class="wrap">
+    <h2>Part of the CYGM family</h2>
+    <p class="sub">CYGM Vobot is a fork of <a href="https://github.com/decibelkaos/CYGM">CYGM</a>
+      (<a href="https://cygm.me">cygm.me</a>), the parent project: an open-source glucose display on its own ESP32 hardware.</p>
+    <div class="grid">
+      <div class="card"><h3>Ported from CYGM</h3>
+        <p>The Dexcom Share, LibreLinkUp and Nightscout clients come from the CYGM firmware, rewritten in MicroPython for the dock.</p></div>
+      <div class="card"><h3>Same rules, same numbers</h3>
+        <p>Range colors, the 10-minute stale rule, the 55 mg/dL urgent-low floor and the chart statistics follow CYGM.</p></div>
+      <div class="card"><h3>Counted together</h3>
+        <p>The app sends CYGM's heartbeat, so Mini Docks are counted alongside CYGM devices at cygm.me.</p></div>
+    </div>
+    <p class="sub" style="margin:28px 0 0">Want a dedicated display with a touchscreen, weather, OTA updates and SD logging?
+      <a href="https://github.com/decibelkaos/CYGM">Start with CYGM</a>.</p>
+  </div>
+</section>
+
 <section id="privacy">
   <div class="wrap">
     <div class="split">
@@ -212,10 +232,11 @@
 
 <footer>
   <div class="wrap">
-    <div>CYGM Vobot is the Mini Dock edition of <a href="https://cygm.me">CYGM</a>. MIT licensed.
+    <div>CYGM Vobot is a fork of <a href="https://github.com/decibelkaos/CYGM">CYGM</a> (<a href="https://cygm.me">cygm.me</a>). MIT licensed.
       Not affiliated with Vobot, Dexcom, Abbott or Nightscout.</div>
     <div><a href="https://github.com/decibelkaos/CYGM-Vobot">GitHub</a> ·
       <a href="https://github.com/decibelkaos/CYGM-Vobot/issues">Issues</a> ·
+      <a href="https://github.com/decibelkaos/CYGM">CYGM</a> ·
       <a href="https://dock.myvobot.com/">Vobot Mini Dock</a></div>
   </div>
 </footer>

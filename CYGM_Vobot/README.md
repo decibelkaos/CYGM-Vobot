@@ -2,8 +2,9 @@
 
 A Vobot Mini Dock app that shows CGM readings from Dexcom Share, LibreLinkUp
 or Nightscout: a large value colored by range, delta, trend arrow, a 3/6/12 h
-chart, a night face and bedside alerts. It is a port of
-[CYGM](https://github.com/decibelkaos/CYGM).
+chart, a night face and bedside alerts. It is a fork of
+[CYGM](https://github.com/decibelkaos/CYGM), the parent project
+([cygm.me](https://cygm.me)).
 
 Set it up on the dock under **Home → Settings → Application Settings**, then
 open the dock's address in a browser and fill in the CYGM_Vobot form.
