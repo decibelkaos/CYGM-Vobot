@@ -1,0 +1,24 @@
+application:
+  name: CYGM_Vobot
+  version: 1.0.0
+  description: Secondary CGM glucose display for Dexcom Share, LibreLinkUp and Nightscout, with trend arrow, 3/6/12 h chart, night face and bedside alerts. Not for treatment decisions.
+  author: decibelkaos
+  bugs: https://github.com/decibelkaos/CYGM-Vobot/issues
+  repository: https://github.com/decibelkaos/CYGM-Vobot
+  licenses: MIT
+
+attributes:
+    enable_auto_carousel: true
+
+system_requirements:
+  minimum_version: 1.1.0
+  compatible_devices:
+    - MiniDock
+
+files:
+  include:
+    - __init__.py
+    - cgm.py
+    - alerts.py
+    - ui.py
+    - resources/icon.png

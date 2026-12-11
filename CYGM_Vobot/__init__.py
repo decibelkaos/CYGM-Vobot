@@ -1,0 +1,368 @@
+import asyncio
+import gc
+import time
+import lvgl as lv
+import net
+import clocktime
+import settings
+import device
+from . import cgm
+from . import alerts
+from . import ui
+
+NAME = "CYGM_Vobot"
+VERSION = "1.0.0"
+CAN_BE_AUTO_SWITCHED = True
+ICON = f"A:apps/{NAME}/resources/icon.png"
+
+POLL_SECS = 90
+HEARTBEAT_SECS = 900
+HEARTBEAT_URL = "https://cygm.me/api/heartbeat.php"
+MAX_BACKOFF = 900
+AUTH_BACKOFF = 300
+SAFETY = ("Secondary display only: keep your official CGM app or receiver and its alerts on. "
+          "Not for treatment decisions; always confirm on your official CGM system before dosing or treating.")
+
+_app_mgr = None
+_scr = None
+_ui = None
+_cfg = {}
+_cfg_sig = None
+_source = None
+_th = cgm.thresholds({})
+_history = cgm.History()
+_engine = alerts.Engine()
+_fx = alerts.Effects()
+_led = alerts.LedClock()
+_status = ""
+_next_poll = 0
+_errors = 0
+_busy = False
+_last_tick = -1
+_last_enter = 0
+_last_cfg_read = -1000
+_next_beat = 0
+
+
+def get_settings_json():
+    return {
+        "title": "CYGM_Vobot",
+        "category": "Health",
+        "form": [
+            {"type": "select", "name": "source", "caption": "Data source", "default": "dexcom",
+             "options": [("Dexcom Share", "dexcom"), ("LibreLinkUp", "libre"), ("Nightscout", "nightscout")],
+             "tip": SAFETY},
+            {"type": "input", "name": "dex_user", "caption": "Dexcom username", "default": "",
+             "attributes": {"maxLength": 64, "placeholder": "Dexcom account (the sharer)"}},
+            {"type": "input", "name": "dex_pass", "caption": "Dexcom password", "default": "",
+             "attributes": {"maxLength": 64}},
+            {"type": "select", "name": "dex_region", "caption": "Dexcom region", "default": "us",
+             "options": [("United States", "us"), ("Outside US", "ous"), ("Japan", "jp")]},
+            {"type": "input", "name": "llu_email", "caption": "LibreLinkUp email", "default": "",
+             "attributes": {"maxLength": 64, "placeholder": "Follower account email"}},
+            {"type": "input", "name": "llu_pass", "caption": "LibreLinkUp password", "default": "",
+             "attributes": {"maxLength": 64}},
+            {"type": "select", "name": "llu_region", "caption": "LibreLinkUp region", "default": "auto",
+             "options": [("Automatic", "auto"), ("US", "us"), ("EU", "eu"), ("EU 2", "eu2"), ("Germany", "de"),
+                         ("France", "fr"), ("Japan", "jp"), ("Asia Pacific", "ap"), ("Australia", "au"),
+                         ("UAE", "ae"), ("Canada", "ca"), ("Latin America", "la"), ("Russia", "ru")]},
+            {"type": "input", "name": "ns_url", "caption": "Nightscout URL", "default": "",
+             "attributes": {"maxLength": 120, "placeholder": "https://your-site.example"}},
+            {"type": "input", "name": "ns_token", "caption": "Nightscout API token", "default": "",
+             "attributes": {"maxLength": 64, "placeholder": "Optional, read access"}},
+            {"type": "radio", "name": "units", "caption": "Units", "default": "mgdl",
+             "options": [("mg/dL", "mgdl"), ("mmol/L", "mmol")]},
+            {"type": "input", "name": "low", "caption": "Low (mg/dL)", "default": "80",
+             "attributes": {"maxLength": 3}, "tip": "Urgent low is fixed at 55 mg/dL and always alerts."},
+            {"type": "input", "name": "high", "caption": "High (mg/dL)", "default": "180",
+             "attributes": {"maxLength": 3}},
+            {"type": "input", "name": "urgent_high", "caption": "Urgent high (mg/dL)", "default": "250",
+             "attributes": {"maxLength": 3}},
+            {"type": "switch", "name": "alerts", "caption": "Alerts (low, high, urgent high, no data)", "default": True},
+            {"type": "select", "name": "volume", "caption": "Alert volume", "default": "75",
+             "options": [("25%", "25"), ("50%", "50"), ("75%", "75"), ("100%", "100")]},
+            {"type": "switch", "name": "led_clock", "caption": "Show glucose on the LED clock", "default": False},
+        ],
+    }
+
+
+def _now():
+    try:
+        return clocktime.now()
+    except Exception:
+        return -1
+
+
+def _flag(key, default):
+    v = _cfg.get(key, default)
+    return v if isinstance(v, bool) else str(v).lower() in ("1", "true", "on", "yes")
+
+
+def _volume():
+    try:
+        return min(100, max(0, int(_cfg.get("volume", 75))))
+    except ValueError:
+        return 75
+
+
+def _load_config():
+    global _cfg, _cfg_sig, _source, _th, _status, _next_poll, _errors
+    try:
+        _cfg = (_app_mgr.config() if _app_mgr else None) or {}
+    except Exception:
+        _cfg = {}
+    _th = cgm.thresholds(_cfg)
+    sig = tuple(str(_cfg.get(k, "")) for k in ("source", "dex_user", "dex_pass", "dex_region", "llu_email",
+                                                 "llu_pass", "llu_region", "ns_url", "ns_token"))
+    if sig == _cfg_sig:
+        return
+    _cfg_sig = sig
+    _history.clear()
+    _next_poll = 0
+    _errors = 0
+    _status = ""
+    try:
+        _source = cgm.make_source(_cfg)
+    except cgm.CgmError as e:
+        _source = None
+        _status = str(e)
+
+
+def _device_id():
+    # Random rather than the MAC, same as the CYGM firmware.
+    try:
+        cfg = _app_mgr.config() or {}
+    except Exception:
+        cfg = {}
+    did = cfg.get("device_id", "")
+    if len(did) != 32:
+        import os
+        import binascii
+        did = binascii.hexlify(os.urandom(16)).decode()
+        cfg["device_id"] = did
+        try:
+            _app_mgr.config(cfg)
+        except Exception:
+            pass
+    return did
+
+
+async def _heartbeat(now):
+    global _next_beat
+    _next_beat = now + HEARTBEAT_SECS
+    try:
+        st, _ = await cgm.http("GET", "%s?id=%s&v=%s&hw=vobot" % (HEARTBEAT_URL, _device_id(), VERSION))
+        print(NAME, "heartbeat", st)
+    except Exception as e:
+        print(NAME, "heartbeat failed:", e)
+
+
+async def _poll():
+    global _busy, _status, _next_poll, _errors
+    now = _now()
+    if _busy or now < 0 or now < _next_poll or _source is None or not net.connected():
+        return
+    _busy = True
+    try:
+        try:
+            gap = _history.gap(now)
+            if isinstance(_source, cgm.Libre):
+                rows = await _source.fetch(now, gap, clocktime.tzoffset())
+            else:
+                rows = await _source.fetch(now, gap)
+            _history.merge(rows, now)
+            _errors = 0
+            _status = "" if rows or _history.latest() else "No recent readings from " + _source.label
+            _next_poll = now + POLL_SECS
+        except cgm.AuthError as e:
+            _errors += 1
+            _status = str(e)
+            _next_poll = now + AUTH_BACKOFF
+        except Exception as e:
+            _errors += 1
+            _status = "Connection problem, retrying (" + str(e)[:40] + ")"
+            _next_poll = now + min(MAX_BACKOFF, POLL_SECS * (1 << min(_errors, 4)))
+        if now >= _next_beat:
+            await _heartbeat(now)
+    finally:
+        _busy = False
+        gc.collect()
+    _evaluate()
+
+
+def _evaluate():
+    now = _now()
+    reading = _history.latest()
+    kind = _engine.update(reading, now, _th, _flag("alerts", True))
+    if kind:
+        color = cgm.zone_color(reading[1], _th) if kind != alerts.GAP else 0x3B82F6
+        _fx.start(kind, color, _volume())
+    else:
+        _fx.stop()
+    if _flag("led_clock", False) and _source is not None:
+        try:
+            _led.show(alerts.led_groups(reading[1] if reading else None, _cfg.get("units") == "mmol",
+                                        cgm.is_stale(reading, now)))
+        except Exception:
+            _led.release()
+    else:
+        _led.release()
+
+
+def _clock_text():
+    try:
+        dt = clocktime.datetime()
+        h, m = dt[3], dt[4]
+    except Exception:
+        return ""
+    if settings.hour24():
+        return "%02d:%02d" % (h, m)
+    return "%d:%02d %s" % (h % 12 or 12, m, "PM" if h >= 12 else "AM")
+
+
+def _state():
+    now = _now()
+    msg = None
+    reading = _history.latest()
+    if _source is None:
+        msg = ("Set up CYGM_Vobot", _status or "Open this app's settings on the device web settings page "
+               "and choose Dexcom Share, LibreLinkUp or Nightscout.")
+    elif now < 0:
+        msg = ("Waiting for the clock", "Readings are dated, so the device clock must be set first.")
+    elif reading is None:
+        if not net.connected():
+            msg = ("No network", "Connect the device to Wi-Fi. Readings will appear once it is online.")
+        else:
+            msg = ("Connecting to " + _source.label, _status or "Fetching readings...")
+    status = _status
+    if not status and not net.connected():
+        status = "No network: showing the last reading"
+    prev = _history.rows[-2][1] if len(_history.rows) > 1 else 0
+    night = False
+    try:
+        night = device.in_nightstand_mode()
+    except Exception:
+        pass
+    return {
+        "now": now, "msg": msg, "reading": reading, "history": _history, "th": _th,
+        "mmol": _cfg.get("units") == "mmol", "status": status,
+        "delta": cgm.fmt_delta(_history.delta(), prev, _cfg.get("units") == "mmol"),
+        "source": _source.label if _source else "", "clock": _clock_text(),
+        "night": night, "alert": _engine.active,
+    }
+
+
+def _refresh():
+    if _ui is not None:
+        try:
+            _ui.render(_state())
+        except Exception as e:
+            print(NAME, "render failed:", e)
+
+
+def _on_key(key):
+    if _engine.active:
+        if key == lv.KEY.ENTER:
+            _engine.ack(_now(), _history.latest())
+            _fx.stop()
+            _ui.sig = None
+        return
+    if _ui.page == "chart":
+        if key in (lv.KEY.LEFT, lv.KEY.RIGHT):
+            _ui.cycle_hours(1 if key == lv.KEY.LEFT else -1)
+        elif key in (lv.KEY.ENTER, lv.KEY.ESC):
+            _ui.page = "home"
+            _ui.sig = None
+            _app_mgr.enter_root_page()
+    elif key in (lv.KEY.LEFT, lv.KEY.RIGHT, lv.KEY.ENTER) and _history.latest():
+        _ui.page = "chart"
+        _ui.sig = None
+        _app_mgr.leave_root_page()
+
+
+def _on_event(e):
+    global _last_enter
+    code = e.get_code()
+    if code == lv.EVENT.KEY:
+        key = e.get_key()
+        if key == lv.KEY.ENTER:
+            _last_enter = time.ticks_ms()
+    elif code == lv.EVENT.CLICKED:
+        # The knob can send ENTER as a key and then as a click.
+        if time.ticks_diff(time.ticks_ms(), _last_enter) < 400:
+            return
+        key = lv.KEY.ENTER
+    else:
+        return
+    try:
+        _on_key(key)
+    except Exception as ex:
+        print(NAME, "key failed:", ex)
+    _refresh()
+
+
+async def on_boot(apm):
+    global _app_mgr
+    _app_mgr = apm
+
+
+async def on_start():
+    global _scr, _ui, _last_cfg_read
+    _load_config()
+    _last_cfg_read = _now()
+    if not _scr:
+        _scr = lv.obj()
+        _scr.set_style_bg_color(lv.color_hex(0x000000), 0)
+        _scr.add_event_cb(_on_event, lv.EVENT.ALL, None)
+        lv.screen_load(_scr)
+    _app_mgr.enter_root_page()
+    group = lv.group_get_default()
+    group.add_obj(_scr)
+    lv.group_focus_obj(_scr)
+    group.set_editing(True)
+    _ui = ui.UI(_scr)
+    _refresh()
+
+
+async def on_stop():
+    global _scr, _ui
+    _ui = None
+    if _scr:
+        _scr.clean()
+        _scr.delete_async()
+        _scr = None
+        _app_mgr.leave_root_page()
+    if not _engine.active:
+        _fx.stop()
+
+
+async def on_destroy():
+    _fx.stop()
+    _led.release()
+
+
+def _maybe_reload(now):
+    global _last_cfg_read
+    if now >= 0 and now - _last_cfg_read >= POLL_SECS:
+        _last_cfg_read = now
+        _load_config()
+
+
+async def on_running_foreground():
+    global _last_tick
+    now = _now()
+    _maybe_reload(now)
+    if not _busy and now >= 0 and now >= _next_poll:
+        asyncio.create_task(_poll())
+    if now != _last_tick:
+        _last_tick = now
+        _evaluate()
+        _refresh()
+
+
+async def on_running_background():
+    now = _now()
+    _maybe_reload(now)
+    if not _busy and now >= 0 and now >= _next_poll:
+        asyncio.create_task(_poll())
+    _evaluate()
