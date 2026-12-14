@@ -45,7 +45,7 @@ subscription.
 - [Install](#install)
 - [Set up](#set-up)
 - [Using it](#using-it)
-- [Alerts](#alerts)
+- [Alarms](#alarms)
 - [Updating and removing](#updating-and-removing)
 - [Troubleshooting](#troubleshooting)
 - [Privacy](#privacy)
@@ -80,12 +80,19 @@ subscription.
 - **Chart.** Turn the knob to switch between 3, 6 and 12 hours. Below the chart
   are the Low, In range and High shares and the average. In range means
   between *your* low and high settings; it is not clinical Time in Range.
-- **Bedside alerts.** Urgent low, low, high, urgent high and no data, on the
-  buzzer and the ambient light. Details under [Alerts](#alerts).
+- **Bedside alarms.** Urgent low, low, high, urgent high and no data, each
+  with its own level, on/off switch and tone. During an alarm the light flashes
+  red and the LED clock fades **ALRM** in and out. Details under
+  [Alarms](#alarms).
+- **Settings on the dock.** Press the knob on the home screen to change levels,
+  alarms, tones, volume and more, with no browser needed.
+- **Keeps watch behind other apps.** CYGM Vobot keeps checking your readings
+  while another app is on screen, even if the dock starts up in another app.
+  An alarm still sounds, flashes the light and pops up over the other app.
 - **Night face.** In the dock's nightstand mode the screen shows one dim,
   colored number.
-- **LED clock.** Optionally, the glucose value replaces the time on the dock's
-  LED clock.
+- **LED clock.** While CYGM Vobot is on screen, your glucose replaces the time
+  on the dock's LED clock. You can turn this off.
 - **Units.** mg/dL or mmol/L. The clock follows the dock's 12- or 24-hour
   setting.
 - **Private by design.** No CYGM account and no CYGM cloud. Your sign-in stays
@@ -204,20 +211,25 @@ load.
    | LibreLinkUp | **LibreLinkUp email** and **LibreLinkUp password** of the follower account. Leave **LibreLinkUp region** on Automatic unless sign-in fails. |
    | Nightscout | **Nightscout URL**, such as `https://your-site.example`, and a **Nightscout API token** if your site needs one. |
 
-4. Choose your preferences:
+4. Choose your preferences. You can also change all of these later on the
+   dock itself; see [Settings on the dock](#settings-on-the-dock).
 
    | Setting | Default | What it does |
    |---|---|---|
    | Units | mg/dL | How values are shown. |
-   | Low (mg/dL) | 80 | At or below this is yellow and sounds the low alert. Allowed: 56 to 150. |
-   | High (mg/dL) | 180 | At or above this is yellow and sounds the high alert. |
-   | Urgent high (mg/dL) | 250 | At or above this is red and sounds the urgent-high alert. |
-   | Alerts | On | Low, high, urgent-high and no-data alerts. Urgent low can't be turned off. |
-   | Alert volume | 75% | Buzzer loudness. |
-   | Show glucose on the LED clock | Off | Puts the value on the dock's LED clock instead of the time. |
+   | Urgent low (mg/dL) | 55 | At or below this is red and sounds the urgent-low alarm, which is always on. Allowed: 40 to 90. |
+   | Low (mg/dL) | 80 | At or below this is yellow and sounds the low alarm. Allowed: up to 150. |
+   | High (mg/dL) | 180 | At or above this is yellow and sounds the high alarm. |
+   | Urgent high (mg/dL) | 250 | At or above this is red and sounds the urgent-high alarm. |
+   | Low / High / Urgent high / No data alarm | On | Turns that alarm on or off. |
+   | Tone, for each alarm | see [Alarms](#alarms) | Triple, Double, Long, Pulse or Siren. |
+   | Flash the light red during alarms | On | The dock's ambient light flashes red. |
+   | Flash ALRM on the LED clock during alarms | On | The LED clock fades ALRM in and out. |
+   | Alert volume | 100% | Buzzer loudness. |
+   | Show glucose on the LED clock | On | Puts your glucose on the LED clock instead of the time while CYGM Vobot is on screen. |
 
-   Levels are always entered in mg/dL, even when you display mmol/L.
-   Urgent low is fixed at 55 mg/dL (3.1 mmol/L).
+   Levels are always entered in mg/dL, even when you display mmol/L. Each level
+   stays below the next one up, so urgent low is always under low, and so on.
 
 5. **Save**, then open **CYGM_Vobot** on the dock. The first reading appears
    within a few seconds. If the app was already open, it picks up the new
@@ -233,27 +245,62 @@ The dock has a knob (turn and press) and an ESC button.
 
 | On | Turn the knob | Press the knob | ESC |
 |---|---|---|---|
-| Home | Open the chart | Open the chart | Leave the app |
+| Home | Open the chart | Open the settings | Leave the app |
 | Chart | 3 h / 6 h / 12 h | Back to home | Back to home |
-| Alert | | Acknowledge or snooze | |
+| Settings | Move up and down | Change, or open an alarm's screen | Back |
+| Alarm | | Acknowledge or snooze | |
 
 CYGM Vobot takes part in the dock's app carousel, so it shows up when the dock
-rotates between apps.
+rotates between apps. When you leave it for another app, it keeps checking
+your readings and keeps its alarms on.
 
-## Alerts
+### Settings on the dock
 
-| Alert | When | Can be turned off | Press the knob to |
-|---|---|---|---|
-| **Urgent low** | At or below 55 mg/dL | No | Acknowledge this reading. The next reading at urgent low alerts again. |
-| **Urgent high** | At or above your urgent-high level | Yes, with Alerts | Snooze 30 minutes |
-| **Low** | At or below your low level | Yes, with Alerts | Snooze 30 minutes |
-| **High** | At or above your high level | Yes, with Alerts | Snooze 30 minutes |
-| **No data** | No new reading for 20 minutes | Yes, with Alerts | Snooze 30 minutes |
+Press the knob on the home screen to open **Settings**. Turn to move, press to
+change, and press ESC to go back.
 
-- A worse alert still sounds during a snooze. A snoozed low, for example,
-  still alerts if you drop to urgent low.
-- Every alert except urgent low stops beeping after three minutes. The light
-  keeps flashing until you press the knob or the alert clears.
+- **Urgent low ›, Low ›, High ›, Urgent high ›, No data ›** each open that
+  alarm's own screen:
+  - **Alarm:** On or Off. Urgent low shows *Always on* and can't be switched
+    off.
+  - **Level:** press, turn to adjust in 5 mg/dL steps, then press to save or
+    ESC to cancel. No data has no level.
+  - **Tone:** each press moves to the next tone and plays it once.
+  - **Test:** plays that alarm for 12 seconds. Press again to stop it.
+- **Volume:** each press steps through 25, 50, 75 and 100%.
+- **Flash light, Flash clock, Glucose on clock:** press to switch On or Off.
+- **Units:** mg/dL or mmol/L.
+- **Test alarm:** plays an alarm with the sound, light and clock together.
+
+Sign-in details are only set from the web page, since the dock has no keyboard.
+
+## Alarms
+
+| Alarm | When | Can be turned off | Default tone | Press the knob to |
+|---|---|---|---|---|
+| **Urgent low** | At or below your urgent-low level (55 mg/dL by default) | No | Triple | Acknowledge this reading. The next reading at urgent low alarms again. |
+| **Urgent high** | At or above your urgent-high level | Yes | Triple | Snooze 30 minutes |
+| **Low** | At or below your low level | Yes | Double | Snooze 30 minutes |
+| **High** | At or above your high level | Yes | Double | Snooze 30 minutes |
+| **No data** | No new reading for 20 minutes | Yes | Long | Snooze 30 minutes |
+
+The tones are **Triple** (three quick beeps), **Double** (two beeps), **Long**
+(one long beep), **Pulse** (six fast beeps) and **Siren** (two alternating
+pitches). They repeat every 10 seconds, at the buzzer's loudest pitch.
+
+- During an alarm the screen turns red (urgent), amber (low or high) or gray
+  (no data), the ambient light flashes red, and the LED clock fades **ALRM**
+  in and out. When the alarm ends, the clock goes back to the time at your
+  usual brightness.
+- A worse alarm still sounds during a snooze. A snoozed low, for example,
+  still alarms if you drop to urgent low. If you switch urgent high off, a
+  reading above it still sounds the high alarm.
+- Every alarm except urgent low stops beeping after three minutes. The light
+  keeps flashing until you press the knob or the alarm clears.
+- **With another app on screen,** the alarm still sounds and flashes the
+  light, and a pop-up appears over that app. Press the knob on the pop-up to
+  snooze or acknowledge. The dock keeps the LED clock for itself while another
+  app is on screen, so ALRM only shows while CYGM Vobot is open.
 - Urgent low keeps beeping until you acknowledge it or the reading rises. It
   starts at 60% volume, or your alert volume if that's higher, and gets louder
   each time it repeats.
@@ -282,6 +329,7 @@ the dock and choose **Delete**, then unplug the dock and plug it back in.
 | The value is gray and struck through, or `---` | The newest reading is more than 10 (gray) or 15 (`---`) minutes old. See *No recent readings* above. |
 | CYGM_Vobot isn't on the dock after copying | Check that the folder is `/apps/CYGM_Vobot` exactly, with `__init__.py` directly inside it, then unplug the dock and plug it back in. |
 | The screen stays blank after a reboot from Thonny | Unplug the dock and plug it back in. |
+| An alarm sounds but the clock doesn't show ALRM | Another app is on screen, and the dock doesn't share the LED clock then. Open CYGM Vobot, or answer the pop-up. |
 | The dock doesn't show up on the computer | Try another USB-C cable (it must carry data). Check that Developer Mode is on and that you power-cycled the dock after turning it on. |
 
 After a failed sign-in the app waits five minutes before trying again, so it
@@ -372,8 +420,9 @@ own ESP32 hardware. CYGM is where this project comes from:
 
 - the Dexcom Share, LibreLinkUp and Nightscout clients are ported from the
   CYGM firmware;
-- the range colors, the 10-minute stale rule, the 55 mg/dL urgent-low floor
-  and the chart statistics follow CYGM, so both read the same way;
+- the range colors, the 10-minute stale rule, the urgent-low floor (55 mg/dL
+  by default, 40 to 90) and the chart statistics follow CYGM, so both read the
+  same way;
 - the heartbeat is CYGM's, and Mini Docks are counted alongside CYGM devices
   at [cygm.me](https://cygm.me).
 

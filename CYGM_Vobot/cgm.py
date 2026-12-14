@@ -559,15 +559,18 @@ def zone_color(mgdl, th):
     return GREEN
 
 
+URGENT_LOW_MIN, URGENT_LOW_MAX = 40, 90
+
+
 def thresholds(cfg):
-    # Urgent low is fixed at 55 and can't be changed.
     def num(key, default, lo, hi):
         try:
             v = int(float(str(cfg.get(key, default)).strip()))
         except ValueError:
             v = default
         return min(hi, max(lo, v))
-    low = num("low", 80, 56, 150)
+    ulow = num("urgent_low", 55, URGENT_LOW_MIN, URGENT_LOW_MAX)
+    low = num("low", 80, ulow + 1, 150)
     high = num("high", 180, low + 10, 350)
     uhigh = num("urgent_high", 250, high, 400)
-    return {"urgent_low": 55, "low": low, "high": high, "urgent_high": uhigh}
+    return {"urgent_low": ulow, "low": low, "high": high, "urgent_high": uhigh}

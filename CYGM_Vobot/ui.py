@@ -7,6 +7,8 @@ WHITE, LIGHT, GRAYT, DIM, AMBER = 0xFFFFFF, 0xE5E7EB, 0x9CA3AF, 0x6B7280, 0xF59E
 ALERT_BG = {alerts.URGENT_LOW: 0xB91C1C, alerts.URGENT_HIGH: 0xB91C1C, alerts.LOW: 0xB45309,
             alerts.HIGH: 0xB45309, alerts.GAP: 0x374151}
 HOURS = (3, 6, 12)
+MENU_ROWS = 7
+SELECT_BG = 0x1F2937
 
 # x right, y down
 _DIRS = {cgm.DOUBLE_UP: (0, -1), cgm.SINGLE_UP: (0, -1), cgm.FORTY_FIVE_UP: (0.707, -0.707),
@@ -90,8 +92,11 @@ class UI:
         reading = st.get("reading")
         now = st["now"]
         age = cgm.age_secs(reading, now)
-        mode = st.get("msg") and "msg" or ("night" if st.get("night") else self.page)
-        sig = (mode, st.get("msg"), reading, st.get("delta"), st.get("status"), st.get("clock"),
+        if self.page == "settings":
+            mode = "settings"
+        else:
+            mode = st.get("msg") and "msg" or ("night" if st.get("night") else self.page)
+        sig = (mode, st.get("menu"), st.get("msg"), reading, st.get("delta"), st.get("status"), st.get("clock"),
                None if age is None else age // 60, st.get("alert"), self.hours, st.get("mmol"),
                len(st["history"].rows) if mode == "chart" else 0)
         if sig == self.sig:
@@ -105,6 +110,8 @@ class UI:
             self._night(root, st, age)
         elif mode == "chart":
             self._chart(root, st)
+        elif mode == "settings":
+            self._settings(root, st)
         else:
             self._home(root, st, age)
         if st.get("alert") and mode != "msg":
@@ -243,6 +250,31 @@ class UI:
                 l = _label(root, lv.font_ascii_14, col, text)
                 l.set_pos(x, 212)
                 x += 8 + 7 * len(text)
+
+    def _settings(self, root, st):
+        title, i, editing, rows = st["menu"]
+        _label(root, lv.font_ascii_bold_22, WHITE, title).align(lv.ALIGN.TOP_LEFT, 10, 6)
+        top = max(0, min(i - MENU_ROWS // 2, len(rows) - MENU_ROWS))
+        for n in range(top, min(len(rows), top + MENU_ROWS)):
+            label, value = rows[n]
+            y = 38 + (n - top) * 26
+            sel = n == i
+            if sel:
+                bar = _box(root, W - 12, 24, SELECT_BG)
+                bar.set_style_radius(6, 0)
+                bar.set_pos(6, y - 2)
+            _label(root, lv.font_ascii_18, WHITE if sel else LIGHT, label).set_pos(14, y)
+            if sel and editing:
+                col = AMBER
+            elif value == "On":
+                col = cgm.GREEN
+            elif value == "Off":
+                col = DIM
+            else:
+                col = GRAYT
+            _label(root, lv.font_ascii_18, col, value).align(lv.ALIGN.TOP_RIGHT, -14, y)
+        hint = "Turn: adjust  Press: save  ESC: cancel" if editing else "Turn: move  Press: change  ESC: back"
+        _label(root, lv.font_ascii_14, DIM, hint).align(lv.ALIGN.BOTTOM_MID, 0, -6)
 
     def _alert(self, st, age):
         kind = st["alert"]

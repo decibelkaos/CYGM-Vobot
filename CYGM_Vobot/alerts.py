@@ -1,5 +1,6 @@
 import asyncio
 import time
+import lvgl as lv
 import peripherals
 
 URGENT_LOW, URGENT_HIGH, LOW, HIGH, GAP = "urgent_low", "urgent_high", "low", "high", "gap"
@@ -9,20 +10,39 @@ SNOOZE_SECS = 1800
 GAP_SECS = 1200
 STALE_SECS = 600
 TONE_CAP_MS = 180000
+TONE_HZ = 2400
 CYCLE_MS = 10000
+ALARM_RGB = (255, 0, 0)
+CLOCK_FADE_MS = 500
+CLOCK_STEP_MS = 20
+
+
+# Each tone is (Hz, ms on, ms off) steps at the buzzer's loudest pitches.
+TONES = {
+    "triple": [(TONE_HZ, 200, 100)] * 3,
+    "double": [(TONE_HZ, 300, 200)] * 2,
+    "long": [(TONE_HZ, 600, 0)],
+    "pulse": [(TONE_HZ, 80, 70)] * 6,
+    "siren": [(TONE_HZ, 250, 0), (2000, 250, 0)] * 2,
+}
+TONE_NAMES = ("triple", "double", "long", "pulse", "siren")
+TONE_LABELS = {"triple": "Triple", "double": "Double", "long": "Long", "pulse": "Pulse", "siren": "Siren"}
+DEFAULT_TONE = {URGENT_LOW: "triple", URGENT_HIGH: "triple", LOW: "double", HIGH: "double", GAP: "long"}
+
+
+def _is_on(enabled, kind):
+    return enabled.get(kind, False) if isinstance(enabled, dict) else bool(enabled)
 
 
 def tier(mgdl, th, enabled):
-    # The urgent-low floor applies even with alerts switched off.
+    # Urgent low can't be switched off. A disabled tier falls through to the next.
     if mgdl <= th["urgent_low"]:
         return URGENT_LOW
-    if not enabled:
-        return None
-    if mgdl >= th["urgent_high"]:
+    if mgdl >= th["urgent_high"] and _is_on(enabled, URGENT_HIGH):
         return URGENT_HIGH
-    if mgdl <= th["low"]:
+    if mgdl <= th["low"] and _is_on(enabled, LOW):
         return LOW
-    if mgdl >= th["high"]:
+    if mgdl >= th["high"] and _is_on(enabled, HIGH):
         return HIGH
     return None
 
@@ -41,7 +61,7 @@ class Engine:
             age = now - reading[0]
             if age <= STALE_SECS:
                 kind = tier(reading[1], th, enabled)
-            elif enabled and age >= GAP_SECS:
+            elif _is_on(enabled, GAP) and age >= GAP_SECS:
                 kind = GAP
         if kind == URGENT_LOW:
             # Acking urgent low only silences this reading.
@@ -74,25 +94,43 @@ class Engine:
         return k
 
 
-def _rgb(hex_color):
-    return ((hex_color >> 16) & 255, (hex_color >> 8) & 255, hex_color & 255)
-
-
 class Effects:
-    def __init__(self):
+    def __init__(self, led=None):
+        self.led = led
+        self.clock_level = None
+        self.timer = None
         self.task = None
         self.kind = None
         self.buzzer = False
         self.light = False
         self.run = 0
 
-    def start(self, kind, color, volume):
+    def start(self, kind, volume, light=True, clock=True, tone=None):
         if kind == self.kind and self.task is not None:
             return
         self.stop()
         self.kind = kind
         self.run += 1
-        self.task = asyncio.create_task(self._run(self.run, kind, color, volume))
+        tone = tone if tone in TONES else DEFAULT_TONE.get(kind, "double")
+        self.task = asyncio.create_task(self._run(self.run, kind, volume, light, clock, tone))
+
+    def preview(self, tone, volume):
+        # Plays a tone once, unless an alarm has the buzzer.
+        if self.task is None and tone in TONES:
+            asyncio.create_task(self._preview(tone, volume))
+
+    async def _preview(self, tone, volume):
+        b = peripherals.buzzer
+        if not b.enabled or not b.acquire():
+            return
+        try:
+            await self._play(tone, volume)
+        finally:
+            try:
+                b.set_volume(0)
+                b.release()
+            except Exception:
+                pass
 
     def stop(self):
         t = self.task
@@ -105,6 +143,7 @@ class Effects:
             except Exception:
                 pass
         self._release()
+        self._clock_off()
 
     def _release(self):
         b = peripherals.buzzer
@@ -123,48 +162,82 @@ class Effects:
                 pass
             self.light = False
 
-    async def _tone(self, freq, vol, ms):
+    async def _play(self, tone, vol):
         b = peripherals.buzzer
-        b.set_freq(freq)
-        b.set_volume(vol)
-        await asyncio.sleep_ms(ms)
-        b.set_volume(0)
+        for hz, on, off in TONES[tone]:
+            b.set_freq(hz)
+            b.set_volume(vol)
+            await asyncio.sleep_ms(on)
+            b.set_volume(0)
+            if off:
+                await asyncio.sleep_ms(off)
 
-    async def _pattern(self, kind, vol):
-        if kind in (URGENT_LOW, URGENT_HIGH):
-            for i in range(3):
-                await self._tone(2400, vol, 200)
-                await asyncio.sleep_ms(100)
-        elif kind == GAP:
-            for f in (800, 1000, 1200):
-                await self._tone(f, vol, 150)
-        else:
-            for f in (600, 700, 800):
-                await self._tone(f, vol, 150)
-
-    def _flash(self, on, rgb):
+    def _flash(self, on):
         if not self.light:
             return
         try:
-            peripherals.ambient_light.set_color([rgb if on else (0, 0, 0)], True)
+            peripherals.ambient_light.set_color([ALARM_RGB if on else (0, 0, 0)], True)
         except Exception:
             pass
 
-    async def _run(self, rid, kind, color, volume):
-        rgb = _rgb(color)
+    def _clock_on(self):
+        # An LVGL timer drives the fade, so the beeps can't stall it. A machine.Timer
+        # at this rate starves the firmware's scheduler and hangs the dock.
+        led = self.led
+        lc = peripherals.led_clock
+        led.show(SEG_ALRM)
+        if not led.held:
+            return
+        if self.clock_level is None:
+            self.clock_level = lc.brightness()
+        t0 = time.ticks_ms()
+
+        def tick(_):
+            ph = time.ticks_diff(time.ticks_ms(), t0) % (2 * CLOCK_FADE_MS)
+            if ph >= CLOCK_FADE_MS:
+                ph = 2 * CLOCK_FADE_MS - ph
+            try:
+                lc.brightness(100 - 100 * ph // CLOCK_FADE_MS)
+            except Exception:
+                pass
+
+        self.timer = lv.timer_create(tick, CLOCK_STEP_MS, None)
+
+    def _clock_off(self):
+        if self.timer is not None:
+            try:
+                self.timer.delete()
+            except Exception:
+                pass
+            self.timer = None
+        # Back to the user's brightness before anyone releases the clock.
+        if self.clock_level is not None:
+            try:
+                peripherals.led_clock.brightness(self.clock_level)
+            except Exception:
+                pass
+            self.clock_level = None
+
+    async def _run(self, rid, kind, volume, light, clock, tone):
         started = time.ticks_ms()
         n = 0
         try:
-            try:
-                self.light = bool(peripherals.ambient_light.acquire())
-                if self.light:
-                    peripherals.ambient_light.brightness(100)
-            except Exception:
-                self.light = False
+            if clock and self.led is not None:
+                try:
+                    self._clock_on()
+                except Exception as e:
+                    print("LED clock alarm failed:", e)
+            if light:
+                try:
+                    self.light = bool(peripherals.ambient_light.acquire())
+                    if self.light:
+                        peripherals.ambient_light.brightness(100)
+                except Exception:
+                    self.light = False
             while True:
                 t0 = time.ticks_ms()
                 urgent = kind == URGENT_LOW
-                # Everything but urgent low goes light-only after 3 minutes.
+                # Everything but urgent low goes silent after 3 minutes.
                 if urgent or time.ticks_diff(t0, started) < TONE_CAP_MS:
                     vol = min(100, max(volume, 60) + 15 * n) if urgent else volume
                     b = peripherals.buzzer
@@ -172,22 +245,25 @@ class Effects:
                         if not self.buzzer:
                             self.buzzer = bool(b.acquire())
                         if self.buzzer:
-                            self._flash(True, rgb)
-                            await self._pattern(kind, vol)
+                            self._flash(True)
+                            await self._play(tone, vol)
                 n += 1
                 on = True
                 while time.ticks_diff(time.ticks_ms(), t0) < CYCLE_MS:
-                    self._flash(on, rgb)
+                    self._flash(on)
                     on = not on
                     await asyncio.sleep_ms(500)
         finally:
             # Don't release what a newer run has acquired.
             if rid == self.run:
                 self._release()
+                self._clock_off()
 
 
 SEG = (0x5F, 0x06, 0x3B, 0x2F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F)
 SEG_DASH = 0x20
+# Segment bits: a 0x01, b 0x02, c 0x04, d 0x08, e 0x10, g 0x20, f 0x40.
+SEG_ALRM = [0x77, 0x58, 0x30, 0x57]
 COLON = 0x80
 
 

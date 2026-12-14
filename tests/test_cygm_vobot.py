@@ -18,6 +18,7 @@ APP = os.path.join(ROOT, "CYGM_Vobot")
 # MicroPython shims
 time.ticks_ms = lambda: int(time.monotonic() * 1000)
 time.ticks_diff = lambda a, b: a - b
+time.ticks_add = lambda a, b: a + b
 asyncio.sleep_ms = lambda ms: asyncio.sleep(ms / 1000)
 
 NOW = [1765400000]
@@ -54,6 +55,18 @@ class Periph:
 PLOG = []
 _mod("peripherals", buzzer=Periph("buzzer", PLOG), ambient_light=Periph("light", PLOG),
      led_clock=Periph("led", PLOG), screen=types.SimpleNamespace(screen_resolution=(320, 240)))
+TIMERS = []
+
+
+class FakeLvTimer:
+    def __init__(self, cb, period, data):
+        self.cb, self.period, self.live = cb, period, True
+        TIMERS.append(self)
+
+    def delete(self):
+        self.live = False
+
+
 NET = {"up": True}
 _mod("net", connected=lambda: NET["up"])
 _mod("clocktime", now=lambda: NOW[0], tzoffset=lambda: -18000,
@@ -110,7 +123,7 @@ class LvLabel(Any):
         LvLabel.texts.append(t)
 
 
-lv = _mod("lvgl", KEY=KEY, EVENT=EVENT, obj=Any, label=LvLabel, line=LvLine)
+lv = _mod("lvgl", KEY=KEY, EVENT=EVENT, obj=Any, label=LvLabel, line=LvLine, timer_create=FakeLvTimer)
 lv.__getattr__ = lambda name: Any()
 
 # Fake network
@@ -385,14 +398,33 @@ class Alerts(unittest.TestCase):
         self.assertEqual(alerts.led_groups(225, True, False), [S[1], S[2], S[5], alerts.COLON])
         self.assertEqual(alerts.led_groups(120, False, True), [0, 0x20, 0x20, 0])
 
+    def test_per_alarm_switches(self):
+        th = cgm.thresholds({"urgent_low": "60", "low": "70", "high": "250", "urgent_high": "300"})
+        self.assertEqual(th["urgent_low"], 60)
+        on = {alerts.LOW: True, alerts.HIGH: True, alerts.URGENT_HIGH: False, alerts.GAP: False}
+        self.assertEqual(alerts.tier(320, th, on), alerts.HIGH)  # urgent high off falls to high
+        self.assertEqual(alerts.tier(58, th, {}), alerts.URGENT_LOW)  # urgent low ignores switches
+        self.assertIsNone(alerts.tier(65, th, {alerts.LOW: False}))
+        e = alerts.Engine()
+        self.assertIsNone(e.update((1000, 120, 4), 1000 + 30 * 60, th, on))  # no-data alarm off
+        on[alerts.GAP] = True
+        self.assertEqual(e.update((1000, 120, 4), 1000 + 30 * 60, th, on), alerts.GAP)
+        # The urgent low floor is clamped to 40..90 and kept under low.
+        self.assertEqual(cgm.thresholds({"urgent_low": "20"})["urgent_low"], 40)
+        t = cgm.thresholds({"urgent_low": "90", "low": "70"})
+        self.assertEqual((t["urgent_low"], t["low"]), (90, 91))
+        for name, steps in alerts.TONES.items():
+            self.assertTrue(steps and all(len(x) == 3 for x in steps), name)
+
     def test_effects_release(self):
         async def go():
             PLOG.clear()
-            fx = alerts.Effects()
-            fx.start(alerts.URGENT_LOW, cgm.RED, 50)
+            led = alerts.LedClock()
+            fx = alerts.Effects(led)
+            fx.start(alerts.URGENT_LOW, 50)
             await asyncio.sleep(0.9)
-            fx.start(alerts.LOW, cgm.YELLOW, 50)
-            await asyncio.sleep(0.6)
+            fx.start(alerts.LOW, 50)
+            await asyncio.sleep(1.2)
             fx.stop()
             await asyncio.sleep(0.05)
             return fx
@@ -401,11 +433,26 @@ class Alerts(unittest.TestCase):
         vols = [x[2] for x in b if x[1] == "set_volume" and x[2] > 0]
         freqs = [x[2] for x in b if x[1] == "set_freq"]
         self.assertEqual(vols[:3], [60, 60, 60])  # urgent low floor volume, first cycle
-        self.assertIn(2400, freqs)
-        self.assertIn(600, freqs)
+        self.assertEqual(set(freqs), {alerts.TONE_HZ})
         self.assertFalse(sys.modules["peripherals"].buzzer.held)
         self.assertFalse(sys.modules["peripherals"].ambient_light.held)
         self.assertIsNone(fx.task)
+        # Every alarm flashes the light red and shows ALRM on the LED clock.
+        colors = {x[2][0] for x in PLOG if x[0] == "light" and x[1] == "set_color"}
+        self.assertEqual(colors, {(255, 0, 0), (0, 0, 0)})
+        digits = [x[3] for x in PLOG if x[0] == "led" and x[1] == "set_display" and 1 <= x[2] <= 4]
+        self.assertEqual(digits[:4], alerts.SEG_ALRM)
+        # The user's level (the stub reports True) is put back when it stops.
+        last = [x for x in PLOG if x[0] == "led" and x[1] == "brightness"][-1]
+        self.assertEqual(last[2:], (True,))
+        # A timer drives the fade, and it is stopped with the alarm.
+        t = TIMERS[-1]
+        self.assertFalse(t.live)
+        n0 = len(PLOG)
+        for _ in range(3):
+            t.cb(t)
+        self.assertTrue(PLOG[n0:] and all(x[1] == "brightness" and 0 <= x[2] <= 100 for x in PLOG[n0:]))
+        self.assertIsNone(fx.clock_level)
 
 
 class Clients(unittest.TestCase):
@@ -541,9 +588,23 @@ class AppGlue(unittest.TestCase):
             if f["type"] in ("select", "radio"):
                 self.assertIn(f["default"], [o[1] for o in f["options"]])
 
+        class Dialog:
+            def __init__(self, **kw):
+                self.kw, self.live = kw, True
+                DIALOGS.append(self)
+
+            def delete(self):
+                self.live = False
+
+        DIALOGS = []
+
         class Mgr:
             cfg = {}
             root = 0
+            DIALOG = types.SimpleNamespace(WARNING=2)
+
+            def custom_dialog(self, **kw):
+                return Dialog(**kw)
 
             def config(self, c=None):
                 if c is not None:
@@ -590,18 +651,114 @@ class AppGlue(unittest.TestCase):
             self.assertIn("+2 mg/dL", LvLabel.texts)
             self.assertIn("2:05 PM", LvLabel.texts)
             self.assertTrue(any(x[0] == "led" and x[1] == "set_display" for x in PLOG))
-            # Encoder press -> chart, rotate cycles hours, ESC back home.
+            # Turning opens the chart, turning again cycles hours, a press goes home.
             ev = lambda code, key=None: types.SimpleNamespace(get_code=lambda: code, get_key=lambda: key)
-            app._on_event(ev(EVENT.KEY, KEY.ENTER))
+            app._on_event(ev(EVENT.KEY, KEY.LEFT))
             self.assertEqual(app._ui.page, "chart")
             LvLabel.texts.clear()
             app._on_event(ev(EVENT.KEY, KEY.LEFT))
             self.assertEqual(app._ui.hours, 6)
             self.assertIn("6 h", LvLabel.texts)
             self.assertTrue(any(t.startswith("In range") for t in LvLabel.texts))
-            app._last_enter = time.ticks_ms() - 1000
-            app._on_event(ev(EVENT.CLICKED))  # a lone click acts as ENTER
+            app._on_event(ev(EVENT.CLICKED))  # release of a press: ignored
+            self.assertEqual(app._ui.page, "chart")
+            app._on_event(ev(EVENT.KEY, KEY.ENTER))
             self.assertEqual(app._ui.page, "home")
+            # A press on home opens the settings menu.
+            app._on_event(ev(EVENT.KEY, KEY.ENTER))
+            self.assertEqual(app._ui.page, "settings")
+            self.assertIn("Settings", LvLabel.texts)
+            self.assertIn("Urgent low >", LvLabel.texts)
+            K = lambda k: app._on_event(ev(EVENT.KEY, k))
+            go_to = lambda name: app._menu.__setitem__("i", app._menu_items().index(name))
+            # Low opens its own screen: Alarm, Level, Tone, Test.
+            K(KEY.LEFT)
+            K(KEY.ENTER)
+            self.assertEqual(app._menu["alarm"], alerts.LOW)
+            self.assertIn("Low alarm", LvLabel.texts)
+            self.assertEqual(app._menu_items(), ("on", "level", "tone", "test"))
+            K(KEY.LEFT)
+            K(KEY.ENTER)
+            K(KEY.LEFT)
+            K(KEY.LEFT)
+            self.assertIn("90 mg/dL", LvLabel.texts)
+            K(KEY.ENTER)
+            self.assertEqual(mgr.cfg["low"], "90")
+            self.assertEqual(app._th["low"], 90)
+            # Low stops at its ceiling (150, or high - 10); ESC cancels the edit.
+            K(KEY.ENTER)
+            for _ in range(40):
+                K(KEY.LEFT)
+            self.assertEqual(app._menu["edit"], min(150, app._th["high"] - 10))
+            K(KEY.ESC)
+            self.assertEqual(app._th["low"], 90)
+            # Switching the low alarm off is saved, and a low reading then stays quiet.
+            go_to("on")
+            K(KEY.ENTER)
+            self.assertIs(mgr.cfg["low_on"], False)
+            self.assertIsNone(alerts.tier(85, app._th, {k: app._switch(k + "_on") for k in app.ALARM_SWITCHES}))
+            K(KEY.ESC)  # back to the main menu, on the Low row
+            self.assertIsNone(app._menu["alarm"])
+            self.assertEqual(app._menu_items()[app._menu["i"]], alerts.LOW)
+            self.assertIn("Off", LvLabel.texts)
+            K(KEY.ENTER)
+            K(KEY.ENTER)
+            self.assertIs(mgr.cfg["low_on"], True)
+            K(KEY.ESC)
+            # Urgent low: always on, level 40 .. low - 1.
+            go_to(alerts.URGENT_LOW)
+            K(KEY.ENTER)
+            self.assertIn("Always on", LvLabel.texts)
+            K(KEY.ENTER)  # its switch can't be changed
+            self.assertNotIn("urgent_low_on", mgr.cfg)
+            go_to("level")
+            K(KEY.ENTER)
+            for _ in range(30):
+                K(KEY.RIGHT)
+            self.assertEqual(app._menu["edit"], 40)
+            for _ in range(30):
+                K(KEY.LEFT)
+            self.assertEqual(app._menu["edit"], 89)
+            K(KEY.ENTER)
+            self.assertEqual(app._th["urgent_low"], 89)
+            mgr.cfg["urgent_low"] = "55"
+            app._load_config()
+            K(KEY.ESC)
+            # No data has no level row; a tone press cycles and previews it.
+            go_to(alerts.GAP)
+            K(KEY.ENTER)
+            self.assertEqual(app._menu_items(), ("on", "tone", "test"))
+            go_to("tone")
+            PLOG.clear()
+            K(KEY.ENTER)
+            self.assertEqual(mgr.cfg["gap_tone"], "pulse")
+            await asyncio.sleep(1.0)
+            self.assertTrue(any(x[0] == "buzzer" and x[1] == "set_freq" for x in PLOG))
+            self.assertIn("Pulse", LvLabel.texts)
+            # Test plays this alarm, and survives an evaluate with no real alert.
+            go_to("test")
+            K(KEY.ENTER)
+            self.assertEqual(app._fx.kind, alerts.GAP)
+            app._evaluate()
+            self.assertEqual(app._fx.kind, alerts.GAP)
+            K(KEY.ENTER)  # press again to stop it
+            self.assertIsNone(app._fx.task)
+            K(KEY.ESC)
+            # Main switches and volume.
+            go_to("alarm_light")
+            K(KEY.ENTER)
+            self.assertIs(mgr.cfg["alarm_light"], False)
+            K(KEY.ENTER)
+            self.assertIs(mgr.cfg["alarm_light"], True)
+            go_to("volume")
+            K(KEY.ENTER)
+            self.assertEqual(mgr.cfg["volume"], "25")
+            K(KEY.ESC)
+            self.assertEqual(app._ui.page, "home")
+            for k in ("gap_tone", "volume"):
+                mgr.cfg.pop(k)
+            mgr.cfg["low"] = "80"
+            app._load_config()
             # Night face.
             NIGHT["on"] = True
             LvLabel.texts.clear()
@@ -616,9 +773,15 @@ class AppGlue(unittest.TestCase):
             await app.on_running_foreground()
             self.assertIn("URGENT LOW", LvLabel.texts)
             self.assertEqual(app._fx.kind, alerts.URGENT_LOW)
+            await asyncio.sleep(0.05)
+            self.assertEqual(app._led.last, alerts.SEG_ALRM)
             app._on_event(ev(EVENT.KEY, KEY.ENTER))
             self.assertIsNone(app._engine.active)
             self.assertIsNone(app._fx.task)
+            # The release of that press must not do anything else.
+            app._on_event(ev(EVENT.CLICKED))
+            self.assertEqual(app._ui.page, "home")
+            self.assertEqual(app._led.last, alerts.led_groups(50, False, False))
             # Stale and hidden.
             NOW[0] += 16 * 60
             LvLabel.texts.clear()
@@ -636,6 +799,44 @@ class AppGlue(unittest.TestCase):
             app._on_event(ev(EVENT.KEY, KEY.ENTER))
             await app.on_stop()
             await app.on_running_background()
+            # In the background, an alarm opens a system dialog; its button snoozes.
+            app._history.merge([(NOW[0], 260, cgm.SINGLE_UP)], NOW[0])
+            await app.on_running_background()
+            self.assertEqual(app._fx.kind, alerts.URGENT_HIGH)
+            d = DIALOGS[-1]
+            self.assertTrue(d.live)
+            self.assertEqual((d.kw["title"], d.kw["content"], d.kw["confirm"]),
+                             ("URGENT HIGH", "260 mg/dL", "Snooze 30 min"))
+            await app.on_running_background()
+            self.assertEqual(len(DIALOGS), 1)  # not reopened every tick
+            d.kw["cb"](KEY.ENTER)
+            self.assertIsNone(app._engine.active)
+            self.assertIsNone(app._fx.task)
+            # A worse alarm replaces it; the dialog closes once it clears.
+            app._history.merge([(NOW[0] + 1, 50, cgm.SINGLE_DOWN)], NOW[0] + 1)
+            NOW[0] += 2
+            await app.on_running_background()
+            self.assertEqual(DIALOGS[-1].kw["confirm"], "Acknowledge")
+            # A late callback from the replaced pop-up leaves the new one tracked.
+            DIALOGS[-2].kw["cb"](KEY.ESC)
+            self.assertIs(app._dialog, DIALOGS[-1])
+            shown = len(DIALOGS)
+            await app.on_running_background()
+            self.assertEqual(len(DIALOGS), shown)
+            # With ALRM off, the LED clock keeps showing the current glucose.
+            app._save("alarm_clock", False)
+            app._evaluate()
+            self.assertEqual(app._led.last, alerts.led_groups(50, False, False))
+            app._save("alarm_clock", True)
+            app._history.merge([(NOW[0], 120, cgm.FLAT)], NOW[0])
+            await app.on_running_background()
+            self.assertFalse(DIALOGS[-1].live)
+            # Acknowledging also ends a test that was still playing.
+            app._test(alerts.LOW)
+            self.assertIsNotNone(app._fx.task)
+            app._ack()
+            self.assertEqual(app._test_until, 0)
+            self.assertIsNone(app._fx.task)
             await app.on_destroy()
             await asyncio.sleep(0.05)
 
