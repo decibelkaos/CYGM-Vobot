@@ -190,6 +190,11 @@ class Effects:
             return
         if self.clock_level is None:
             self.clock_level = lc.brightness()
+        if self.timer is not None:
+            try:
+                self.timer.delete()
+            except Exception:
+                pass
         t0 = time.ticks_ms()
 
         def tick(_):

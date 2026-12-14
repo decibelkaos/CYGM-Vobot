@@ -596,6 +596,9 @@ class AppGlue(unittest.TestCase):
             def delete(self):
                 self.live = False
 
+            def is_valid(self):
+                return self.live
+
         DIALOGS = []
 
         class Mgr:
@@ -809,6 +812,12 @@ class AppGlue(unittest.TestCase):
                              ("URGENT HIGH", "260 mg/dL", "Snooze 30 min"))
             await app.on_running_background()
             self.assertEqual(len(DIALOGS), 1)  # not reopened every tick
+            # If the dock deletes it (another app changed screens), it comes back.
+            d.live = False
+            await app.on_running_background()
+            self.assertEqual(len(DIALOGS), 2)
+            d = DIALOGS[-1]
+            self.assertTrue(d.live)
             d.kw["cb"](KEY.ENTER)
             self.assertIsNone(app._engine.active)
             self.assertIsNone(app._fx.task)

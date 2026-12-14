@@ -228,7 +228,7 @@ def _evaluate():
     now = _now()
     reading = _history.latest()
     kind = _engine.update(reading, now, _th, {k: _switch(k + "_on") for k in ALARM_SWITCHES})
-    if kind != _dialog_kind or _ui is not None:
+    if kind != _dialog_kind or _ui is not None or not _dialog_alive():
         _close_dialog()
     if kind:
         _alarm(kind)
@@ -283,6 +283,16 @@ def _open_dialog(kind, reading):
         _dialog_kind = kind
     except Exception as e:
         print(NAME, "alarm dialog failed:", e)
+
+
+def _dialog_alive():
+    # The dock deletes the pop-up when another app changes screens, without calling back.
+    if _dialog is None:
+        return True
+    try:
+        return _dialog.is_valid()
+    except Exception:
+        return False
 
 
 def _close_dialog():
